@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Neon Grid — Futuristic Word Puzzle</title>
+  <style>
+    :root{
+      --bg:#071029;
+      --accent1:#00f5ff;
+      --accent2:#8a2be2;
+      --found: rgba(0,255,150,0.18);
+      --button-bg: rgba(255,255,255,0.02);
+      --button-hover: rgba(0,245,255,0.08);
+    }
+    *{box-sizing:border-box}
+    body{
+      background: linear-gradient(180deg,var(--bg), #020518 60%);
+      color:#d3e8ff;
+      font-family:Inter,ui-sans-serif,system-ui;
+      margin:0;
+    }
+    .app{width:min(1100px,96%);margin:36px auto;display:grid;grid-template-columns: 1fr 360px;gap:20px;align-items:start}
+    .card{background:rgba(255,255,255,0.03);border-radius:16px;padding:20px;backdrop-filter:blur(8px)}
+    header h1{margin:0;font-size:1.4rem}
+    header p{opacity:0.8}
+    .board{width:min(760px,72vh);aspect-ratio:1/1;display:grid;grid-template-rows:repeat(var(--n),1fr);grid-template-columns:repeat(var(--n),1fr);gap:6px;padding:12px;border-radius:12px;background:rgba(255,255,255,0.02)}
+    .cell{display:flex;align-items:center;justify-content:center;font-weight:700;font-size:clamp(18px,2.6vmin,28px);user-select:none;border-radius:8px;background:rgba(255,255,255,0.02);cursor:pointer;transition:transform .12s}
+    .cell.selected{box-shadow:0 0 18px 4px var(--accent1) inset;background:var(--button-hover)}
+    .cell.found{background:var(--found)}
+    .words{display:grid;gap:8px;max-height:46vh;overflow:auto}
+    .word-item{padding:8px;border-radius:8px;background:var(--button-bg);font-weight:600}
+    .word-item.found{text-decoration:line-through;background:var(--found)}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+    .controls button{padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.06);background:var(--button-bg);color:#d3e8ff;font-weight:700;cursor:pointer;transition:all 0.2s}
+    .controls button:hover{background:var(--button-hover);box-shadow:0 0 14px var(--accent1),0 0 28px var(--accent2) inset}
+    .difficulty{margin-top:10px}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <header>
+        <h1>Neon Grid — Futuristic Word Puzzle</h1>
+        <p>Tap the letters one by one in the correct order to form a hidden word.</p>
+      </header>
+      <div id="board" class="board" style="--n:12"></div>
+      <div class="controls">
+        <button id="newGame">New Game</button>
+        <button id="clearSelection">Clear Selection</button>
+        <button id="hint">Hint</button>
+        <button id="shuffle">Shuffle Grid</button>
+        <button id="endGame">End Game</button>
+      </div>
+      <div class="difficulty">
+        Difficulty: 
+        <select id="difficultySelect">
+          <option value="10">Easy (10x10)</option>
+          <option value="12" selected>Medium (12x12)</option>
+          <option value="14">Hard (14x14)</option>
+        </select>
+      </div>
+      <p><strong id="foundCount">0</strong>/<span id="totalWords">0</span> found</p>
+    </div>
+    <aside class="card">
+      <h3>Word List</h3>
+      <div class="words" id="wordList"></div>
+      <div id="achievements" style="margin-top:12px;font-size:0.9rem;opacity:0.9">Longest word: 0 letters</div>
+    </aside>
+  </div>
+  <script>
+    const boardEl = document.getElementById('board');
+    const wordListEl = document.getElementById('wordList');
+    const foundCountEl = document.getElementById('foundCount');
+    const totalWordsEl = document.getElementById('totalWords');
+    const achievementsEl = document.getElementById('achievements');
+    const difficultySelect = document.getElementById('difficultySelect');
+
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    let gridSize = +difficultySelect.value;
+    let grid = [];
+    let placements = [];
+    let currentSelection = [];
+    let foundCount = 0;
+
+    const wordsPool = ['NEON','GRID','CYBER','VECTOR','BINARY','PIXEL','HACK','NODE','FRAME','QUARK'];
+
+    function setup(){
+      gridSize = +difficultySelect.value;
+      boardEl.style.setProperty('--n', gridSize);
+      grid = Array.from({length:gridSize},()=>Array.from({length:gridSize},()=>letters[Math.floor(Math.random()*26)]));
+      placements = [];
+      foundCount = 0;
+      currentSelection = [];
+      placeWords();
+      renderBoard();
+      renderWordList();
+      updateAchievements();
+    }
+
+    function placeWords(){
+      const chosen = wordsPool.sort(()=>0.5-Math.random()).slice(0, Math.min(10,gridSize));
+      chosen.forEach(word=>{
+        let placed = false;
+        while(!placed){
+          let r = Math.floor(Math.random()*gridSize);
+          let c = Math.floor(Math.random()*gridSize-word.length);
+          if(c>=0){
+            placed = true;
+            for(let i=0;i<word.length;i++) grid[r][c+i]=word[i];
+            placements.push({word, positions:Array.from({length:word.length},(_,i)=>({r,c:c+i})), found:false});
+          }
+        }
+      });
+    }
+
+    function renderBoard(){
+      boardEl.innerHTML='';
+      for(let r=0;r<gridSize;r++){
+        for(let c=0;c<gridSize;c++){
+          const cell = document.createElement('div');
+          cell.className='cell';
+          cell.textContent = grid[r][c];
+          cell.dataset.r=r; cell.dataset.c=c;
+          cell.onclick=()=>selectCell(r,c,cell);
+          boardEl.appendChild(cell);
+        }
+      }
+    }
+
+    function renderWordList(){
+      wordListEl.innerHTML='';
+      placements.forEach(p=>{
+        const div = document.createElement('div');
+        div.className='word-item'; div.textContent=p.word;
+        if(p.found) div.classList.add('found');
+        wordListEl.appendChild(div);
+      });
+      totalWordsEl.textContent = placements.length;
+    }
+
+    function selectCell(r,c,cell){
+      if(cell.classList.contains('selected') || cell.classList.contains('found')) return;
+      cell.classList.add('selected');
+      currentSelection.push({r,c});
+      checkWord();
+    }
+
+    function checkWord(){
+      const selectionWord = currentSelection.map(p=>grid[p.r][p.c]).join('');
+      for(const p of placements){
+        if(!p.found && (p.word.startsWith(selectionWord))){
+          if(selectionWord === p.word){
+            p.found = true;
+            markFound(p);
+            foundCount++; foundCountEl.textContent=foundCount;
+            currentSelection=[];
+            renderWordList();
+            updateAchievements();
+            checkWin();
+          }
+          return;
+        }
+      }
+      // invalid selection
+      resetSelection();
+    }
+
+    function markFound(p){
+      p.positions.forEach(pos=>{
+        const cell = document.querySelector(`.cell[data-r='${pos.r}'][data-c='${pos.c}']`);
+        if(cell) cell.classList.add('found');
+      });
+    }
+
+    function resetSelection(){
+      document.querySelectorAll('.cell.selected').forEach(c=>c.classList.remove('selected'));
+      currentSelection=[];
+    }
+
+    function hint(){
+      const remaining = placements.filter(p=>!p.found);
+      if(remaining.length===0) return;
+      const pick = remaining[Math.floor(Math.random()*remaining.length)];
+      const nextPos = pick.positions[currentSelection.length] || pick.positions[0];
+      const cell = document.querySelector(`.cell[data-r='${nextPos.r}'][data-c='${nextPos.c}']`);
+      if(cell) cell.animate([{boxShadow:'0 0 0 rgba(0,0,0,0)'},{boxShadow:'0 0 22px 8px var(--accent1)'}],{duration:500,iterations:2});
+    }
+
+    function shuffleGrid(){
+      for(let r=0;r<gridSize;r++) for(let c=0;c<gridSize;c++){
+        if(!placements.some(p=>p.positions.some(pos=>pos.r===r && pos.c===c))) grid[r][c]=letters[Math.floor(Math.random()*26)];
+      }
+      renderBoard();
+    }
+
+    function endGame(){
+      placements.forEach(p=>p.found=false); // reset found flag
+      placements.forEach(markFound);
+      foundCount = placements.length; foundCountEl.textContent = foundCount;
+      renderWordList();
+    }
+
+    function updateAchievements(){
+      const longest = Math.max(...placements.map(p=>p.word.length));
+      achievementsEl.textContent=`Longest word: ${longest} letters`;
+    }
+
+    function checkWin(){
+      if(placements.every(p=>p.found)){
+        setTimeout(()=>{alert('🎉 You found all words!'); setup();},200);
+      }
+    }
+
+    // Event listeners
+    document.getElementById('newGame').onclick=setup;
+    document.getElementById('clearSelection').onclick=resetSelection;
+    document.getElementById('hint').onclick=hint;
+    document.getElementById('shuffle').onclick=shuffleGrid;
+    document.getElementById('endGame').onclick=endGame;
+    difficultySelect.onchange=setup;
+
+    setup();
+  </script>
+</body>
+</html>
